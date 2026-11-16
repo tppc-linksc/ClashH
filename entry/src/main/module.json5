@@ -19,12 +19,14 @@
         "startWindowBackground": "$color:start_window_background",
         "orientation": "auto_rotation_restricted",
         "supportWindowMode": ["floating", "split", "fullscreen"],
+        // 卡片 call 事件要求目标 UIAbility 为单实例启动模式。
+        "launchType": "singleton",
         "recoverable": true,
         "minWindowWidth": 332,
         "minWindowHeight": 498,
         "exported": true,
         // 手机上 taskKeeping 不受支持；VPN 连接期间仅申请数据传输长时任务。
-        "backgroundModes": ["dataTransfer"],
+        "backgroundModes": ["dataTransfer", "specialScenarioProcessing"],
         "skills": [
           {
             "entities": ["entity.system.home"],
@@ -42,6 +44,21 @@
         "label": "$string:ClashVpnAbility_label",
         "type": "vpn",
         "exported": false
+      },
+      {
+        "name": "ClashFormAbility",
+        "srcEntry": "./ets/entryability/ClashFormAbility.ets",
+        "description": "$string:ClashFormAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:ClashFormAbility_label",
+        "type": "form",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.form",
+            "resource": "$profile:form_config"
+          }
+        ]
       }
     ],
     "requestPermissions": [

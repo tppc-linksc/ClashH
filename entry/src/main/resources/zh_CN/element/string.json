@@ -17,6 +17,10 @@
       "value": "断开"
     },
     {
+      "name": "home_connecting",
+      "value": "连接中…"
+    },
+    {
       "name": "home_traffic",
       "value": "实时流量"
     },
@@ -63,6 +67,50 @@
     {
       "name": "proxy_latency_testing",
       "value": "测速中…"
+    },
+    {
+      "name": "ClashFormAbility_label",
+      "value": "ClashH 桌面卡片"
+    },
+    {
+      "name": "ClashFormAbility_desc",
+      "value": "ClashH 桌面服务卡片提供方"
+    },
+    {
+      "name": "card_display_name",
+      "value": "ClashH 快捷开关"
+    },
+    {
+      "name": "card_description",
+      "value": "在桌面一键连接或断开 VPN"
+    },
+    {
+      "name": "card_reconnecting",
+      "value": "恢复中…"
+    },
+    {
+      "name": "card_dropped_hint",
+      "value": "已断开 · 点此恢复"
+    },
+    {
+      "name": "card_busy",
+      "value": "切换中…"
+    },
+    {
+      "name": "card_test_delay",
+      "value": "测速"
+    },
+    {
+      "name": "card_testing",
+      "value": "测速中…"
+    },
+    {
+      "name": "card_enter_hint",
+      "value": "点此进入应用"
+    },
+    {
+      "name": "card_no_nodes",
+      "value": "暂无节点 · 点此进入应用"
     }
   ]
 }

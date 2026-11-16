@@ -37,6 +37,10 @@
       "value": "Disconnect"
     },
     {
+      "name": "home_connecting",
+      "value": "Connecting…"
+    },
+    {
       "name": "home_traffic",
       "value": "Live Traffic"
     },
@@ -91,6 +95,50 @@
     {
       "name": "perm_camera_reason",
       "value": "Used to scan QR codes of subscription links"
+    },
+    {
+      "name": "ClashFormAbility_label",
+      "value": "ClashH Widget"
+    },
+    {
+      "name": "ClashFormAbility_desc",
+      "value": "ClashH home screen widget provider"
+    },
+    {
+      "name": "card_display_name",
+      "value": "ClashH Quick Toggle"
+    },
+    {
+      "name": "card_description",
+      "value": "Connect or disconnect VPN from the home screen"
+    },
+    {
+      "name": "card_reconnecting",
+      "value": "Reconnecting…"
+    },
+    {
+      "name": "card_dropped_hint",
+      "value": "Disconnected · Tap to restore"
+    },
+    {
+      "name": "card_busy",
+      "value": "Switching…"
+    },
+    {
+      "name": "card_test_delay",
+      "value": "Test"
+    },
+    {
+      "name": "card_testing",
+      "value": "Testing…"
+    },
+    {
+      "name": "card_enter_hint",
+      "value": "Tap to open app"
+    },
+    {
+      "name": "card_no_nodes",
+      "value": "No nodes · tap to open app"
     }
   ]
 }

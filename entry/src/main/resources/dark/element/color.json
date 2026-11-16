@@ -15,6 +15,18 @@
     { "name": "speed_up_icon", "value": "#FFF7980A" },
     { "name": "speed_down_icon", "value": "#FF759BF5" },
     { "name": "selected_background", "value": "#1476FFF9" },
-    { "name": "button_container_background", "value": "#1AFFFFFF" }
+    { "name": "button_container_background", "value": "#1AFFFFFF" },
+    { "name": "card_glass_bg", "value": "#8C1B1D22" },
+    { "name": "card_glass_rim", "value": "#55FFFFFF" },
+    { "name": "card_glass_shadow", "value": "#66000000" },
+    { "name": "card_fallback_bg", "value": "#26FFFFFF" },
+    { "name": "card_sheen_start", "value": "#2EFFFFFF" },
+    { "name": "card_sheen_mid", "value": "#0AFFFFFF" },
+    { "name": "card_sheen_end", "value": "#00FFFFFF" },
+    { "name": "card_glass_border", "value": "#40FFFFFF" },
+    { "name": "card_rocket_off_bg", "value": "#26FFFFFF" },
+    { "name": "card_delay_good", "value": "#FF5FD0A0" },
+    { "name": "card_delay_mid", "value": "#FFFFC46B" },
+    { "name": "card_delay_bad", "value": "#FFFF7A6B" }
   ]
 }

@@ -13,6 +13,12 @@ import { MorePage } from './MorePage';
 struct Index {
   @StorageLink('currentWidthBreakpoint') widthBp: number = 1;
   @State currentIndex: number = 0;
+  /** 卡片 router 事件进入应用时，由 EntryAbility.onNewWant 置位，强制回到首页 Tab。 */
+  @StorageLink('ClashH.openHomeEpoch') @Watch('onOpenHome') openHomeEpoch: number = 0;
+
+  private onOpenHome(): void {
+    this.currentIndex = 0;
+  }
 
   /** 使用系统 Symbol，选中态与文字共享品牌色。 */
   @Builder

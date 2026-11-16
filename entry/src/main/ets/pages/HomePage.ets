@@ -3,13 +3,13 @@
 
 import { HomeViewModel, HomeState } from '../viewmodel/HomeViewModel';
 import { BreakpointFunction2D, isWidePhoneBreakpoint } from '../common/breakpoint/BreakPointSystem2D';
-import { vpnExtension } from '@kit.NetworkKit';
-import { Want, common } from '@kit.AbilityKit';
-import { ClashClient, ClashClientState, RpcMethod } from 'proxy_core';
-import { ProfileRepository, ProfileStoreData } from '../service/ProfileRepository';
-import { loadRuntimeSettings, RuntimeCoreSettings } from '../service/RuntimeSettings';
+import { common } from '@kit.AbilityKit';
 import { backgroundKeeper } from '../service/BackgroundKeeper';
-import { VpnSessionStore } from '../service/VpnSessionStore';
+import { recoverVpnIfNeeded } from '../service/VpnRecovery';
+import { VpnControlService } from '../service/VpnControlService';
+import { refreshAllCards } from '../service/CardStateStore';
+import { warmUpCore } from '../service/CoreSession';
+import { ProfileRepository } from '../service/ProfileRepository';
 
 // 首页内容宽度：窄屏满宽，宽屏居中限宽
 const PageWidth = BreakpointFunction2D<string>({
@@ -32,6 +32,7 @@ export struct HomePage {
 
   private vm: HomeViewModel = new HomeViewModel();
   private recovering: boolean = false;
+  private warmUpStarted: boolean = false;
   private lastRecoveryAttempt: number = 0;
   @State state: HomeState = {
     connected: false, connecting: false,
@@ -53,7 +54,30 @@ export struct HomePage {
     }
     if (this.appForeground) {
       this.recoverIfNeeded();
+      this.warmUpCoreInBackground();
     }
+  }
+
+  /**
+   * 首页一出现就在后台预热内核（拉扩展 + 连 Socket + 应用配置），
+   * 用户点「连接」时就只剩建 TUN 一步。失败无副作用，连接流程会自己重来。
+   */
+  private warmUpCoreInBackground(): void {
+    if (this.warmUpStarted) {
+      return;
+    }
+    this.warmUpStarted = true;
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    void (async (): Promise<void> => {
+      try {
+        const store = await new ProfileRepository(context).list();
+        if (store.current.length > 0) {
+          warmUpCore(context, store.current);
+        }
+      } catch (error) {
+        console.warn('[HomePage] 预热读取配置失败: ' + (error as Error).message);
+      }
+    })();
   }
 
   onActiveChanged(): void {
@@ -61,9 +85,23 @@ export struct HomePage {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       this.vm.start(context);
       this.recoverIfNeeded();
+      this.refreshWarmUp();
     } else {
       this.vm.stop();
     }
+  }
+
+  /**
+   * 断开后回到前台时重新预热一次。
+   * 一次进程内只预热一次（warmUpCore 内部幂等），断开时会 resetWarmUp，
+   * 所以这里可以在每次「重新可见且未连接」时安全地再触发一次。
+   */
+  private refreshWarmUp(): void {
+    if (this.state.connected) {
+      return;
+    }
+    this.warmUpStarted = false;
+    this.warmUpCoreInBackground();
   }
 
   aboutToDisappear(): void {
@@ -108,12 +146,11 @@ export struct HomePage {
       if (Date.now() - this.lastRecoveryAttempt < (this.appForeground ? 5000 : 30000)) {
         return;
       }
-      const intent = await new VpnSessionStore(context).read();
-      if (intent.desired && intent.profileId.length > 0) {
-        this.lastRecoveryAttempt = Date.now();
-        console.warn('[HomePage] VPN 已断开，尝试自动恢复');
-        await this.startVpn(true);
-      }
+      this.lastRecoveryAttempt = Date.now();
+      // 与 netLost / continuousTaskCancel / 冷启动共用同一入口：
+      // 先推「恢复中…」，恢复失败才让卡片落到「已断开 · 点此恢复」。
+      await recoverVpnIfNeeded(context);
+      await this.vm.refreshNow();
     } catch (error) {
       console.error('[HomePage] 自动恢复检查失败: ' + (error as Error).message);
     } finally {
@@ -132,106 +169,38 @@ export struct HomePage {
     }
   }
 
+  // 连接/断开的完整流程收敛到 VpnControlService，桌面卡片 call 事件复用同一套语义。
   private async startVpn(automatic: boolean = false): Promise<void> {
     this.updateConnecting(true);
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const client = ClashClient.getInstance();
-    const want = this.createVpnWant(context, true);
     try {
-      const store: ProfileStoreData = await new ProfileRepository(context).list();
-      if (store.current.length === 0) {
-        throw new Error('请先导入并选择一个配置');
-      }
-      await new VpnSessionStore(context).write({ desired: true, profileId: store.current });
-      await vpnExtension.startVpnExtensionAbility(want);
-      await this.connectCore(client, context);
-      const runtimeSettings: RuntimeCoreSettings = await loadRuntimeSettings(context);
-      await client.request(RpcMethod.SetOptionState, [JSON.stringify(runtimeSettings)]);
-      await client.request(RpcMethod.Load, [store.current], 15000);
-      await client.request(RpcMethod.StartClash, [], 15000);
-      // 官方长时任务仅接受 UIAbilityContext；用于保持应用后台运行，VPN 扩展由系统单独管理。
-      await backgroundKeeper.start(context);
+      await VpnControlService.start(context, automatic);
       await this.vm.refreshNow();
     } catch (e) {
-      await client.disconnect();
-      await backgroundKeeper.stop(context);
-      try {
-        await vpnExtension.stopVpnExtensionAbility(this.createVpnWant(context, false));
-      } catch (stopError) {
-        console.warn('[HomePage] 启动失败后的清理未完成: ' + (stopError as Error).message);
-      }
       if (!automatic) {
-        // 手动连接失败时撤销连接意图，避免回到前台后反复自动重连。
-        try {
-          await new VpnSessionStore(context).write({ desired: false, profileId: '' });
-        } catch (sessionError) {
-          console.warn('[HomePage] 回滚连接意图失败: ' + (sessionError as Error).message);
-        }
         this.toast('启动失败: ' + (e as Error).message);
       } else {
         console.error('[HomePage] 自动恢复失败: ' + (e as Error).message);
       }
     } finally {
       this.updateConnecting(false);
+      void refreshAllCards(context, false);
     }
   }
 
   private async stopVpn(): Promise<void> {
     this.updateConnecting(true);
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    const client = ClashClient.getInstance();
     try {
-      await new VpnSessionStore(context).write({ desired: false, profileId: '' });
-    } catch (error) {
-      this.toast('保存断开状态失败: ' + (error as Error).message);
-      this.updateConnecting(false);
-      return;
-    }
-    try {
-      if (client.getState() === ClashClientState.Connected) {
-        await client.request(RpcMethod.StopClash, [], 10000);
-      }
+      const warnings = await VpnControlService.stop(context);
+      warnings.forEach((warning: string) => this.toast(warning));
     } catch (e) {
-      this.toast('停止内核失败: ' + (e as Error).message);
+      this.toast((e as Error).message);
     } finally {
-      await client.disconnect();
-      await backgroundKeeper.stop(context);
-      try {
-        await vpnExtension.stopVpnExtensionAbility(this.createVpnWant(context, false));
-      } catch (error) {
-        this.toast('停止 VPN 失败: ' + (error as Error).message);
-      }
       this.updateConnecting(false);
       await this.vm.refreshNow();
+      void refreshAllCards(context, false);
     }
-  }
-
-  private createVpnWant(context: common.UIAbilityContext, includeRequestId: boolean): Want {
-    if (includeRequestId) {
-      return {
-        bundleName: context.applicationInfo.name,
-        abilityName: 'ClashVpnAbility',
-        parameters: { requestId: Date.now() }
-      };
-    }
-    return {
-      bundleName: context.applicationInfo.name,
-      abilityName: 'ClashVpnAbility'
-    };
-  }
-
-  private async connectCore(client: ClashClient, context: common.UIAbilityContext): Promise<void> {
-    let lastMessage = 'VPN 服务尚未就绪';
-    for (let attempt = 0; attempt < 8; attempt++) {
-      try {
-        await client.connect(context);
-        return;
-      } catch (error) {
-        lastMessage = (error as Error).message;
-        await new Promise<void>((resolve: () => void) => setTimeout(resolve, 150));
-      }
-    }
-    throw new Error(lastMessage);
   }
 
   private updateConnecting(connecting: boolean): void {
@@ -289,7 +258,8 @@ export struct HomePage {
               (this.state.currentProfile || $r('app.string.home_no_profile'))).fontSize(15).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             Text(this.state.connected ? '已连接' : '未连接').fontSize(11).fontColor($r('app.color.text_tertiary'))
           }.layoutWeight(1).alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Center)
-          Button(this.state.connected ? $r('app.string.home_disconnect') : $r('app.string.home_connect'))
+          Button(this.state.connecting ? $r('app.string.home_connecting') :
+            (this.state.connected ? $r('app.string.home_disconnect') : $r('app.string.home_connect')))
             .type(ButtonType.Capsule).height(36).fontSize(14).fontWeight(FontWeight.Medium)
             .backgroundColor(this.state.connected ? $r('app.color.error') : $r('app.color.brand'))
             .fontColor(Color.White).padding({ left: 20, right: 20 })

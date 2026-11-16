@@ -114,3 +114,44 @@ DNS 判定为什么这么严：机场订阅常见两种坑，而节点 server �
 
 分享链接（`ShareLinkParser`）另有一条独立约束：机场常用「借用域名做 SNI + 自签证书」，链接里的 `allowInsecure=1` 必须落成 `skip-cert-verify: true`，否则内核严格校验证书会让整组节点握手失败。
 
+## 8. 桌面服务卡片（API 26）
+
+卡片引入了第五个进程边界：卡片 UI 运行在系统 FRS 渲染进程，与 App / FormExtensionAbility 内存隔离，
+不能 import 应用模块、不能读 AppStorage、不能直接调 `ClashClient`。
+
+```
+ClashCard.ets（FRS 进程）
+  │ postCardAction(call, method=toggleVpnFromCard)
+  ▼
+EntryAbility.callee.on（后台拉起，不建窗口）
+  │ VpnControlService.toggle ── 与首页按钮共用同一套 start/stop
+  ▼
+ClashVpnAbility + mihomo
+  │ 状态变化
+  ▼
+CardStateStore.refreshAllCards
+  │ getPublishedRunningFormInfos() 动态枚举 formId
+  │ updateForm(formId, FormBindingData)
+  ▼
+ClashCard 的 @LocalStorageProp 更新
+```
+
+- **尺寸**：`supportDimensions: ["1*2", "2*2"]`，默认 `1*2`（1 行 2 列宽条）。官方没有 `"2*1"` 取值，`FormDimension.Dimension_2_1` 自 API 20 废弃。
+- **必须是动态卡片**：`isDynamic: true`。静态卡片仅支持 UI/布局与 FormLink 跳转，不支持 `onClick`，点击开关会失效。
+- **formId**：`onAddForm` 读 `formInfo.FormParam.IDENTITY_KEY`；`FormExtensionAbility` 10 秒无操作即被回收，所以不持久化 formId 清单，每次动态枚举。
+- **状态判定**：以系统 VPN 网卡（`isOwnVpnActive()`）为准，不用内核 `running` 标志。卡片只接收 primitive 数据，文案由卡片侧 `$r` 资源渲染，以适配深浅色与多语言。
+- **API 26 新接口**：`vpnExtension.createVpnObserver().onAuthorizationResult()` 监听首次 VPN 授权结果；用户拒绝时撤销连接意图并回刷卡片，避免自动恢复逻辑反复重连。
+- **兜底与尺寸变化**：FMS 枚举失败时用 `formProvider.reloadAllForms()`（since 22）触发 `onUpdateForm` 重建；`onSizeChanged` / `onFormLocationChanged`（since 20）响应桌面调整。
+- **卡片内容**：`1*2` 大字 = 当前订阅名称、小字 = 当前连接节点名；`2*2` 顶行大字订阅名 + 同行右侧火箭，下面固定 3 行节点（状态点 + 节点名 + 延迟），底部 `+N` 与「测速」按钮。没有品牌行、更新时间行、刷新按钮。状态只由小火箭表达（未连接无彩色 / 已连接主题色选中态），不再重复显示「已连接/未连接」。节点名沿代理组引用关系解析，失败时降级到配置保存的上次选择。
+- **2*2 节点数据**：`CardStateStore.parseNodeView()` 从 `RpcMethod.QueryProxyGroup` 的 `/proxies` 解析当前出口、`root.all` 成员与 `history[last].delay`，展开为固定 3 组扁平字段（`nodeName1..3` / `nodeDelay1..3` / `nodeCurrent1..3`）+ `nodeCount` / `nodeCountText` 放进 `FormBindingData`。卡片 FRS 侧只接收 primitive，不做 `JSON.parse` / `ForEach`。
+  - **不做滑动、不在卡片内切节点**：官方《ArkTS卡片概述》明确卡片内不支持左右滑动控件；节点行若挂切换事件会与整卡 `router` 抢点击，而 `ClickEvent` 没有 `stopPropagation`。切换统一进应用代理页。
+  - **节点过少**：固定 3 行等高，空位用 `—` 占位；多于 3 个用底部 `+N` 提示，保持布局稳定。
+- **卡片测速**：`postCardAction(call, method='testCardDelays')` → `EntryAbility.callee.on` → `CardStateStore.testCardDelays()` 用 `RpcMethod.HealthCheckBatch` 只测屏上 3 个节点（10s 超时），结果由内核写入 `/proxies history` → 前后各一次 `refreshAllCards()` 让延迟列显示数字。`delayBusy` 与 VPN 切换的 `busy` 是两个独立字段，测速期间火箭仍可点。
+- **玻璃材质（现状：降级版）**：系统侧 `form_config.json` 的 `enableBlurBackground` + `metadata.materialBackground` 对三方应用**不保证生效**（真机已验证未生效）；卡片侧只用 `linearGradient` + `border` + 半透明底色做光感，避免退回纯色板。`isEnableMaterial` 由 `onAddForm` / `onUpdateForm` 下发，经 `CardMaterialStore` 落盘跨进程共享。
+  - 限制：`enableBlurBackground` 自 API 23 起仅旗舰机型生效；`materialBackground` 出自「仅系统应用」文档；`hdsMaterial` / `uiMaterial.systemMaterial` 是系统应用签名专属。
+  - 更正：`backgroundBlurStyle` 自 API 9 起**支持** ArkTS 卡片（早期误判为不支持）。
+  - 正解：AGC 申请「背板透明卡片」开放能力 + 手动签名重签 Profile → `transparencyEnabled: true` → 卡片根 `Color.Transparent` + `backgroundBlurStyle(BlurStyle.*)` 模糊壁纸 → 文字色取 `formInfo.FormParam.HOST_BG_INVERSE_COLOR_KEY`。约束：非透明区域 ≥ 10%。
+- **点击分区**：`Stack` 兄弟节点直接各挂各的手势 —— 内容根容器（100%×100%）挂 `router` 进应用、火箭（只占自身尺寸）挂 `call` 切 VPN、`2*2` 右下角「测速」同样挂 `call`。`2*2` 用外层 `Stack(BottomEnd)` 放测速、中层 `Stack(TopEnd)` 放火箭、底层放整卡内容，两个小按钮与内容互为兄弟而非父子。**不要**把热区放到内容层下面指望点击穿透：ArkUI 命中测试不会把事件交给下层兄弟，会导致点卡片无反应（华为官方 FAQ 同一结论）。
+- **router 与 singleton**：`launchType: singleton` 下，卡片的 `call` 常把 App 留在后台，再次点 `router` 会走 `EntryAbility.onNewWant` 而非 `onCreate`。两者都要处理；`onNewWant` 置位 `ClashH.openHomeEpoch`，`Index` 用 `@StorageLink + @Watch` 回首页 Tab。
+
+

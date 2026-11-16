@@ -5,6 +5,7 @@ import { Want, common } from '@kit.AbilityKit';
 import { fileIo } from '@kit.CoreFileKit';
 import { parseYaml } from '../utils/YamlParser';
 import { isOwnVpnActive } from '../service/VpnNetworkStatus';
+import { pushVpnGoneToForms } from '../service/CardDisconnectPush';
 import { applyDomesticDirectRules } from '../service/DomesticDirectRules';
 import {
   AppState,
@@ -61,6 +62,13 @@ interface TunnelStateResponse {
   running: boolean;
   /** 内核当前已应用的配置 ID，空串表示尚未加载。UI 用它避免重复 Load。 */
   profileId: string;
+  /** 当前已应用的运行参数签名（mode + mixedPort + domesticDirect），变了才需要重载配置。 */
+  optionsSig: string;
+}
+
+/** 影响配置内容的运行参数签名：只包含 loadProfile 会合并进配置的字段。 */
+function optionsSignature(state: OptionState): string {
+  return JSON.stringify([state.mode ?? '', state.mixedPort ?? 0, state.domesticDirect !== false]);
 }
 
 /** QueryProxyGroup 响应：ClashBox 内核返回裸代理表，这里包装出真实模式。 */
@@ -209,6 +217,9 @@ export default class ClashVpnAbility extends VpnExtensionAbility {
 
   async onDestroy(): Promise<void> {
     console.info(TAG, 'onDestroy 停止 VPN 服务');
+    // 最先推：扩展销毁后系统随时可能回收本进程，卡片不能停在「已连接」。
+    // 不 await，避免拖慢销毁流程；失败也无所谓，还有卡片定时刷新兜底。
+    void pushVpnGoneToForms(this.context);
     try {
       if (this.proxyService) {
         await this.proxyService.destroy();
@@ -229,6 +240,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
   private startedAt: number = 0;
   private optionState: OptionState = {};
   private loadedProfileId: string = '';
+  /** 上次 Load 时应用的运行参数签名，用来判断「能不能跳过重载」。 */
+  private loadedOptionsSig: string = '';
   /** 内核当前实际生效的代理模式，供 UI 展示，避免把默认值误当成真实值。 */
   private currentMode: string = '';
 
@@ -333,6 +346,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
   }
 
   private async dispatch(client: socket.LocalSocketConnection, request: RpcRequest): Promise<string> {
+    // 说明：这里只做分发，性能相关的时间戳在各分支里按需打印。
     switch (request.method) {
       case RpcMethod.QueryTrafficNow:
         return getTraffic();
@@ -340,7 +354,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
         const systemVpnActive = await isOwnVpnActive();
         return JSON.stringify({
           running: this.running && systemVpnActive !== false,
-          profileId: this.loadedProfileId
+          profileId: this.loadedProfileId,
+          optionsSig: this.loadedOptionsSig
         } as TunnelStateResponse);
       case RpcMethod.QueryTrafficTotal:
         return getTotalTraffic();
@@ -400,7 +415,10 @@ class ClashVpnServiceImpl extends ClashVpnService {
           dns: options.dns ?? this.optionState.dns,
           domesticDirect: options.domesticDirect ?? this.optionState.domesticDirect
         };
-        const shouldReload = this.coreInitialized && this.loadedProfileId.length > 0 &&
+        // 第二个参数为 true 时表示「调用方马上会自己 Load」，
+        // 不要在这里顺手重载一次，否则连接流程会连做两次配置解析（实测多花 1.3s）。
+        const skipReload = request.params.length > 1 && request.params[1] === true;
+        const shouldReload = !skipReload && this.coreInitialized && this.loadedProfileId.length > 0 &&
           (options.mode !== undefined || options.mixedPort !== undefined ||
             options.domesticDirect !== undefined);
         if (shouldReload) {
@@ -458,7 +476,9 @@ class ClashVpnServiceImpl extends ClashVpnService {
       console.warn(TAG, '内核仍标记为运行，但系统 VPN 网卡已消失；重建隧道');
       await this.stopVpn();
     }
+    const t0 = Date.now();
     const tunFd = await this.getTunFd();
+    console.info(TAG, '[timing] start.getTunFd +' + String(Date.now() - t0) + 'ms');
     if (tunFd < 0) {
       throw new Error('无法创建系统 VPN 虚拟网卡');
     }
@@ -484,7 +504,12 @@ class ClashVpnServiceImpl extends ClashVpnService {
 
   /** 将仓库中的 YAML 转成 ClashBox 内核接受的 RawConfig，并立即应用。 */
   private async loadProfile(profileId: string): Promise<string> {
+    const t0 = Date.now();
+    const lap = (label: string): void => {
+      console.info(TAG, '[timing] load.' + label + ' +' + String(Date.now() - t0) + 'ms');
+    };
     await this.init();
+    lap('init');
     const profilePath = `${this.context.filesDir}/profiles/${profileId}.yaml`;
     let yamlContent = '';
     try {
@@ -492,6 +517,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
     } catch (error) {
       throw new Error('读取配置文件失败: ' + (error as Error).message);
     }
+    lap('read');
     if (yamlContent.trim().length === 0) {
       throw new Error('配置文件内容为空');
     }
@@ -505,6 +531,7 @@ class ClashVpnServiceImpl extends ClashVpnService {
     if (!rawConfig || typeof rawConfig !== 'object') {
       throw new Error('配置不是有效的 Clash/Mihomo YAML');
     }
+    lap('parseYaml');
     // 参考内核并不导出 setState，运行参数应在加载配置时合并，
     // 避免 VPN 扩展因引用不存在的 NAPI 函数而整个加载失败。
     let appliedMode = typeof rawConfig['mode'] === 'string' ? String(rawConfig['mode']).toLowerCase() : 'rule';
@@ -579,9 +606,14 @@ class ClashVpnServiceImpl extends ClashVpnService {
       config: rawConfig,
       params
     };
+    lap('selectedMap');
     const encodedRequest: string = JSON.stringify(updateRequest);
+    lap('stringify');
     const result: string = await updateConfig(encodedRequest);
-    if (result.length > 0) {
+    lap('nativeUpdate');
+    // 两代内核的成功返回值不同：仓库内 shipped 版返回空串，用本仓库 Go 源码重编后返回
+    // {"status":"valid"}。只把 {"status":"invalid"...} 当失败，两种产物都能跑。
+    if (result.length > 0 && result.indexOf('"status":"invalid"') >= 0) {
       throw new Error('配置加载失败: ' + result);
     }
     if (this.optionState.dns) {
@@ -589,6 +621,8 @@ class ClashVpnServiceImpl extends ClashVpnService {
     }
     this.currentMode = appliedMode;
     this.loadedProfileId = profileId;
+    // 记下这份配置是按哪组运行参数生成的，连接时用它判断能不能跳过重载。
+    this.loadedOptionsSig = optionsSignature(this.optionState);
     return '{"status":"ok"}';
   }
 
