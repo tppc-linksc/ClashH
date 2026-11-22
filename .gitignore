@@ -59,3 +59,8 @@ mihomo-plugin/
 # 本地 AI 工具缓存
 .codegenie/
 .appanalyzer/
+
+# 私有开发文档（不随仓库公开，本地备份在 ~/Desktop/ClashH-private-docs）
+CHANGELOG.md
+docs/device-priority.md
+docs/devco-guide.md
