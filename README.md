@@ -20,12 +20,12 @@ ClashH 是一个用 ArkTS / ArkUI 原生开发的 HarmonyOS 代理客户端：�
 ## 界面预览
 
 <p align="center">
-  <img src="docs/screenshots/01-home.png" width="30%" alt="首页：连接状态、实时流量与当前节点">
-  <img src="docs/screenshots/02-proxy.png" width="30%" alt="代理：模式切换、节点列表与延迟测试">
-  <img src="docs/screenshots/03-config.png" width="30%" alt="配置：订阅导入与管理">
+  <img src="docs/screenshots/01-home.png" width="45%" alt="首页：连接状态、实时流量与当前节点">
+  <img src="docs/screenshots/02-proxy.png" width="45%" alt="代理：模式切换、节点列表与延迟测试">
 </p>
 <p align="center">
-  <img src="docs/screenshots/04-tools.png" width="30%" alt="工具：连接、日志、请求记录、资源、设置与关于">
+  <img src="docs/screenshots/03-config.png" width="45%" alt="配置：订阅导入与管理">
+  <img src="docs/screenshots/04-tools.png" width="45%" alt="工具：连接、日志、请求记录、资源、设置与关于">
 </p>
 
 ## 页面说明
@@ -106,7 +106,9 @@ ClashH/
 │   ├── src/main/ets/         # RPC 协议 / ClashClient / VPN 服务
 │   ├── src/main/cpp/types/   # Go NAPI 的 ArkTS 类型声明
 │   └── src/flclash/          # Go 内核封装与编译脚本
+├── kernel/                   # 内核版本锁定与 GPL 补丁
 ├── docs/                     # 架构 / API / 构建文档与截图
+├── scripts/                  # 发布与内核源码打包脚本
 └── config/                   # 示例配置
 ```
 
@@ -115,7 +117,7 @@ ClashH/
 | 项目 | 说明 | 许可证 |
 | --- | --- | --- |
 | [mihomo](https://github.com/MetaCubeX/mihomo) | Clash Meta 内核（Go，`Alpha` 分支） | GPL-3.0 |
-| [Clash.Meta](https://github.com/xfz347/Clash.Meta) | 内核的 HarmonyOS 适配分支（`ohos`） | GPL-3.0 |
+| [Clash.Meta](https://github.com/xfz347/Clash.Meta) | 鸿蒙内核适配参考（`ohos` 分支） | GPL-3.0 |
 | [clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) | 桌面客户端 UI 参考 | GPL-3.0 |
 | [ClashBox](https://github.com/xiaobaigroup/ClashBox) | 鸿蒙原生 mihomo 客户端（内核封装与部分资源参考） | GPL-3.0 |
 
@@ -135,10 +137,18 @@ ClashH 以 **GNU General Public License v3.0**（SPDX：`GPL-3.0-only`）开源�
 
 - **内核**：mihomo 内核以 Go 静态编译为 `libflclash.so`，通过 NAPI 与应用同进程运行，属于 GPL 意义上的组合作品；
 - **封装与资源**：`proxy_core` 的 Go 内核封装改造自 GPL-3.0 的 ClashBox，部分图标资源也来自该项目；
-- **上游一致性**：mihomo、Clash.Meta（`ohos` 分支）、ClashBox、clash-verge-rev 均为 GPL-3.0。
+- **上游一致性**：mihomo、ClashBox、clash-verge-rev 均为 GPL-3.0。
 
 因此 MIT、Apache-2.0 等宽松协议不适用于当前代码结构；若希望改用宽松协议，需要先移除并替换 GPL 内核与相关代码。
 
 ### 分发与上架
 
-通过应用商店或网盘分发 HAP 时，需同时提供对应源码（内核获取步骤见 `docs/build.md`），并确认商店条款不与 GPL-3.0 冲突。
+通过应用商店、网盘或 GitHub Release 分发 HAP 时，需同时提供对应源码，并确认分发渠道的条款不与 GPL-3.0 冲突。
+
+内核版本固定在 [kernel/upstream.sh](kernel/upstream.sh)（mihomo `Alpha` @ [`f295ba6`](https://github.com/MetaCubeX/mihomo/commit/f295ba6da4928af24f6f4c15f732e728b045db0a)），本项目的修改以补丁形式放在 [kernel/patches/](kernel/patches)。发版时执行：
+
+```bash
+./scripts/package-kernel-source.sh v0.1.0
+```
+
+会在 `dist/` 生成含内核、补丁与 `proxy_core` 封装的源码包，把它和 HAP 上传到**同一个 Release**，即满足 GPL-3.0 的源码提供要求。

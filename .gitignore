@@ -10,6 +10,7 @@ proxy_core/BuildProfile.ets
 
 # Build outputs
 build/
+dist/
 entry/build/
 entry/.test/
 proxy_core/.test/

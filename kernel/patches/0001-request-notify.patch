@@ -1,0 +1,45 @@
+From e0577bb5e33b44380f90de83e722b1d3f390d191 Mon Sep 17 00:00:00 2001
+From: Linksc <chenshaolin1996@gmail.com>
+Date: Tue, 3 Nov 2026 15:13:40 +0800
+Subject: [PATCH] =?UTF-8?q?feat(statistic):=20=E6=96=B0=E5=A2=9E=20Request?=
+ =?UTF-8?q?Notify=20=E5=9B=9E=E8=B0=83=E4=BE=9B=E5=8E=9F=E7=94=9F=E5=AE=A2?=
+ =?UTF-8?q?=E6=88=B7=E7=AB=AF=E8=AE=B0=E5=BD=95=E8=AF=B7=E6=B1=82?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ tunnel/statistic/manager.go        | 3 +++
+ tunnel/statistic/request_notify.go | 6 ++++++
+ 2 files changed, 9 insertions(+)
+ create mode 100644 tunnel/statistic/request_notify.go
+
+diff --git a/tunnel/statistic/manager.go b/tunnel/statistic/manager.go
+index c69746d..6bf2241 100644
+--- a/tunnel/statistic/manager.go
++++ b/tunnel/statistic/manager.go
+@@ -38,6 +38,9 @@ type Manager struct {
+ }
+ 
+ func (m *Manager) Join(c Tracker) {
++	if DefaultRequestNotify != nil {
++		DefaultRequestNotify(c)
++	}
+ 	m.connections.Store(c.ID(), c)
+ }
+ 
+diff --git a/tunnel/statistic/request_notify.go b/tunnel/statistic/request_notify.go
+new file mode 100644
+index 0000000..563c34f
+--- /dev/null
++++ b/tunnel/statistic/request_notify.go
+@@ -0,0 +1,6 @@
++package statistic
++
++// RequestNotify 在新连接进入统计管理器时触发，供无 HTTP Controller 的原生客户端记录请求。
++type RequestNotify func(c Tracker)
++
++var DefaultRequestNotify RequestNotify
+-- 
+2.54.0 (Apple Git-157)
+

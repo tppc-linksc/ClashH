@@ -13,8 +13,11 @@
 
 ```bash
 cd proxy_core/src/flclash
-./init_core.sh local   # 链接到仓库内 mihomo 源码（仓库已初始化时会自动跳过）
+./init_core.sh          # 克隆 kernel/upstream.sh 锁定的 mihomo 提交，并应用 kernel/patches/
 ```
+
+开发调试时也可以 `./init_core.sh local` 链接仓库根的 `mihomo/` 源码（需自行保证已包含补丁）。
+内核版本、补丁与升级步骤见 [kernel/README.md](../kernel/README.md)。
 
 ## 第二步：交叉编译内核
 
@@ -45,6 +48,17 @@ GO_OHOS=/path/to/go-ohos/bin/go
 首次打开项目时，复制模板为 `build-profile.json5`，再在 DevEco Studio 中配置签名
 （File -> Project Structure -> Signing Configs，可自动生成或导入本地证书）。
 签名证书、口令等材料不要提交到仓库。
+
+## 第四步：发布时附带内核源码
+
+GPL-3.0 要求分发 HAP 时提供对应源码。每次发版执行：
+
+```bash
+./scripts/package-kernel-source.sh v0.1.0
+```
+
+生成 `dist/clashh-kernel-src-v0.1.0.tar.gz`（含锁定版本的 mihomo 源码、补丁、`proxy_core` 封装与构建脚本）
+及校验文件，把它和 HAP 上传到**同一个 GitHub Release**。
 
 ## 常见问题
 

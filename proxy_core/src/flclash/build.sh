@@ -7,7 +7,7 @@
 #   1. DevEco Studio 自带的 OHOS NDK（含 sysroot 与 clang 工具链）
 #      OHOS_NATIVE_HOME=/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native
 #   2. OpenHarmony SIG Go 工具链（go-ohos，当前仅支持 arm64）
-#   3. mihomo OHOS 分支源码（git submodule）
+#   3. mihomo 源码（执行 ./init_core.sh 初始化，版本见 kernel/upstream.sh）
 #
 # 用法：
 #   ./build.sh                # 编译 arm64（默认，MatePad / 手机）
