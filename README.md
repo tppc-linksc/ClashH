@@ -1,5 +1,7 @@
 # ClashH
 
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+
 > 鸿蒙原生 Clash 客户端 —— 基于 [mihomo](https://github.com/MetaCubeX/mihomo) 内核，
 > UI 参考 [clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) 与 [ClashBox](https://github.com/xiaobaigroup/ClashBox)。
 
@@ -63,7 +65,7 @@ ClashH 是一个用 ArkTS / ArkUI 原生开发的 HarmonyOS 代理客户端：�
 3. 回到「首页」点击「连接」，在首次弹出的系统对话框中授权 VPN 连接。
 4. 桌面长按空白处添加「ClashH」服务卡片，可直接在桌面查看状态、切换连接。
 
-> 本项目仅用于学习研究，请遵守所在地区的法律法规。
+> 本项目以 GPL-3.0 协议开源，详见 [开源许可](#开源许可)；请遵守所在地区的法律法规。
 
 ## 技术架构
 
@@ -112,6 +114,31 @@ ClashH/
 
 | 项目 | 说明 | 许可证 |
 | --- | --- | --- |
-| [mihomo](https://github.com/MetaCubeX/mihomo) | Clash Meta 内核（Go） | GPL-3.0 |
+| [mihomo](https://github.com/MetaCubeX/mihomo) | Clash Meta 内核（Go，`Alpha` 分支） | GPL-3.0 |
+| [Clash.Meta](https://github.com/xfz347/Clash.Meta) | 内核的 HarmonyOS 适配分支（`ohos`） | GPL-3.0 |
 | [clash-verge-rev](https://github.com/clash-verge-rev/clash-verge-rev) | 桌面客户端 UI 参考 | GPL-3.0 |
-| [ClashBox](https://github.com/xiaobaigroup/ClashBox) | 鸿蒙原生 mihomo 客户端（架构参考） | GPL-3.0 |
+| [ClashBox](https://github.com/xiaobaigroup/ClashBox) | 鸿蒙原生 mihomo 客户端（内核封装与部分资源参考） | GPL-3.0 |
+
+## 开源许可
+
+ClashH 以 **GNU General Public License v3.0**（SPDX：`GPL-3.0-only`）开源，Copyright (C) 2026 ClashH contributors。完整协议见 [LICENSE](LICENSE)，版权与第三方组件说明见 [NOTICE.md](NOTICE.md)。
+
+你可以自由地使用、复制、修改和分发本项目，包括商业用途。分发修改版或编译产物时，需要：
+
+- 以 GPL-3.0 公开完整的对应源代码（含你对 `entry`、`proxy_core` 的修改，以及所使用的内核源码与修改）；
+- 保留版权声明、`LICENSE` 与 `NOTICE.md`；
+- 在修改过的文件中注明修改事实与日期（GPL-3.0 第 5 条）。
+
+本软件不提供任何担保，作者不对使用本项目产生的后果承担责任。
+
+### 为什么是 GPL-3.0
+
+- **内核**：mihomo 内核以 Go 静态编译为 `libflclash.so`，通过 NAPI 与应用同进程运行，属于 GPL 意义上的组合作品；
+- **封装与资源**：`proxy_core` 的 Go 内核封装改造自 GPL-3.0 的 ClashBox，部分图标资源也来自该项目；
+- **上游一致性**：mihomo、Clash.Meta（`ohos` 分支）、ClashBox、clash-verge-rev 均为 GPL-3.0。
+
+因此 MIT、Apache-2.0 等宽松协议不适用于当前代码结构；若希望改用宽松协议，需要先移除并替换 GPL 内核与相关代码。
+
+### 分发与上架
+
+通过应用商店或网盘分发 HAP 时，需同时提供对应源码（内核获取步骤见 `docs/build.md`），并确认商店条款不与 GPL-3.0 冲突。

@@ -1,6 +1,7 @@
 {
   "modelVersion": "5.1.0",
   "description": "ClashH：鸿蒙原生 Clash 客户端",
+  "license": "GPL-3.0-only",
   "dependencies": {
     "yaml": "2.8.0"
   },
